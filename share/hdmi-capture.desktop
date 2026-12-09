@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HDMI Capture
+Comment=Show what a USB HDMI capture card receives
+Comment[da]=Vis hvad et USB HDMI-optagekort modtager
+Exec=hdmi-capture
+Icon=hdmi-capture
+Terminal=false
+Categories=AudioVideo;Video;
+StartupWMClass=hdmi-capture

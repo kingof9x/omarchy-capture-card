@@ -1,0 +1,6 @@
+#!/bin/bash
+# Omarchy theme-set hook. It recolors the HDMI Capture icon for the theme that was just set.
+# Install it with: omarchy hook install theme-set extras/60-hdmi-capture-icon
+# Then the launcher, dock and bar show the icon in the theme colors.
+command -v hdmi-capture >/dev/null && hdmi-capture icon >/dev/null
+exit 0
