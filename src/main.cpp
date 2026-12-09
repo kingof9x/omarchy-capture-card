@@ -1,6 +1,7 @@
 // hdmi shows what a USB HDMI capture card receives, in a window or full screen.
 
 #include <QGuiApplication>
+#include <cstdio>
 #include <QIcon>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
@@ -11,10 +12,24 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "icon.h"
 #include "theme.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    // `hdmi icon` recolors the installed icon for the current theme, with no
+    // window: Omarchy's theme-set hook runs it on every theme switch, so the
+    // launcher, dock and bar follow the theme even when the app is closed.
+    if (argc > 1 && qstrcmp(argv[1], "icon") == 0) {
+        QCoreApplication app(argc, argv);
+        if (!Icon::install(Icon::currentColors())) {
+            fprintf(stderr, "hdmi: could not write %s\n", qPrintable(Icon::installPath()));
+            return 1;
+        }
+        printf("%s\n", qPrintable(Icon::installPath()));
+        return 0;
+    }
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("hdmi");
     app.setApplicationVersion("0.1.0");
@@ -34,6 +49,16 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+
+    // The window and the installed icon follow the theme while the app runs.
+    // Not when `omarchy agent look` draws it in another theme, which would
+    // leave the user's icon in that theme.
+    auto recolorIcon = [&app] {
+        if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && Icon::install(Icon::currentColors()))
+            app.setWindowIcon(QIcon(Icon::installPath()));
+    };
+    recolorIcon();
+    QObject::connect(&theme, &Theme::changed, &app, recolorIcon);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

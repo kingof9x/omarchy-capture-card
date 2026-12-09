@@ -14,6 +14,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "icon.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -168,6 +169,40 @@ class HDMITests : public QObject {
 
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void iconTakesTheThemesColors() {
+        const QString drawn = Icon::themed({});
+        QVERIFY(drawn.contains("#7aa2f7"));
+        // The accent replaces the drawn blue, and a theme color equal to
+        // another drawn one isn't swapped again.
+        const QString themed = Icon::themed({{"accent", QColor("#f59145")}, {"foreground", QColor("#7aa2f7")},
+                                             {"background", QColor("#0c0d0b")}, {"yellow", QColor("#123456")}});
+        QVERIFY(themed.contains("#f59145"));
+        QVERIFY(themed.contains("#0c0d0b"));
+        QVERIFY(!themed.contains("#1a1b26"));
+        QVERIFY(!themed.contains("#c0caf5"));
+        QCOMPARE(themed.count("#7aa2f7"), drawn.count("#c0caf5"));
+        // Without bright_yellow, both pin colors take the yellow.
+        QVERIFY(!themed.contains("#ffd27a"));
+        QVERIFY(themed.contains("#123456"));
+        QVERIFY(!themed.contains('@'));
+    }
+
+    void iconInstallsOnlyWhenItChanges() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("icons/hicolor/scalable/apps/hdmi.svg");
+        QVERIFY(Icon::install({{"accent", QColor("#ff0000")}}, path));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("#ff0000"));
+        file.close();
+        const QDateTime written = QFileInfo(path).lastModified();
+        QTest::qWait(20);
+        QVERIFY(Icon::install({{"accent", QColor("#ff0000")}}, path));
+        QCOMPARE(QFileInfo(path).lastModified(), written);
+        QVERIFY(Icon::install({{"accent", QColor("#00ff00")}}, path));
+        QVERIFY(QFileInfo(path).lastModified() != written);
+    }
 
     void picksTheCaptureCard() {
         QCOMPARE(Backend::pickDevice({"Integrated Camera: Integrated C", "HDMI Capture: HDMI Capture"}), 1);

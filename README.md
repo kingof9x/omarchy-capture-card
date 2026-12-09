@@ -14,6 +14,8 @@ The card is found by name (anything called HDMI, Capture, Cam Link or Elgato) an
 | ? | Show the shortcuts |
 | Q | Quit |
 
+The icon follows the theme: `hdmi icon` recolors the installed icon from the current theme's colors, the running app does the same when the theme changes, and a theme-set hook (`~/.config/omarchy/hooks/theme-set.d/60-hdmi-icon`) runs it on every switch. Reinstalling puts the drawn colors back until the next start or switch.
+
 Super+Esc is Omarchy's System menu, so Hyprland handles it before the app sees it: a binding in `~/.config/hypr/bindings.lua` leaves full screen when HDMI is the focused full-screen window, and opens the System menu otherwise. A rule in `~/.config/hypr/looknfeel.lua` makes the window float.
 
 ## Build
