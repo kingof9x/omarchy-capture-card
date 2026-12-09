@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>HDMI</title>
+  <desc>An HDMI type A port seen from the front, in Tokyo Night colors: a metal shell with chamfered lower corners, a dark opening, and the contact tongue with its row of gold pins, with a hard shadow.</desc>
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#c0caf5"/>
+      <stop offset="1" stop-color="#7aa2f7"/>
+    </linearGradient>
+    <linearGradient id="pin" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#e0af68"/>
+    </linearGradient>
+  </defs>
+  <!-- The shell; one hard shadow, as the other Omarchy app icons. -->
+  <path d="M60 150 H452 V292 L404 370 H108 L60 292 Z" fill="#0e0f17" transform="translate(0 12)" stroke-linejoin="round" stroke="#0e0f17" stroke-width="20"/>
+  <path d="M60 150 H452 V292 L404 370 H108 L60 292 Z" fill="url(#shell)" stroke-linejoin="round" stroke="url(#shell)" stroke-width="20"/>
+  <!-- The opening. -->
+  <path d="M90 178 H422 V284 L386 342 H126 L90 284 Z" fill="#1a1b26" stroke-linejoin="round" stroke="#1a1b26" stroke-width="10"/>
+  <!-- The contact tongue and its pins. -->
+  <rect x="122" y="206" width="268" height="54" rx="6" fill="#3b4261"/>
+  <g fill="url(#pin)">
+    <rect x="136" y="214" width="12" height="20" rx="2"/>
+    <rect x="160" y="214" width="12" height="20" rx="2"/>
+    <rect x="184" y="214" width="12" height="20" rx="2"/>
+    <rect x="208" y="214" width="12" height="20" rx="2"/>
+    <rect x="232" y="214" width="12" height="20" rx="2"/>
+    <rect x="256" y="214" width="12" height="20" rx="2"/>
+    <rect x="280" y="214" width="12" height="20" rx="2"/>
+    <rect x="304" y="214" width="12" height="20" rx="2"/>
+    <rect x="328" y="214" width="12" height="20" rx="2"/>
+    <rect x="352" y="214" width="12" height="20" rx="2"/>
+    <rect x="148" y="236" width="12" height="18" rx="2"/>
+    <rect x="172" y="236" width="12" height="18" rx="2"/>
+    <rect x="196" y="236" width="12" height="18" rx="2"/>
+    <rect x="220" y="236" width="12" height="18" rx="2"/>
+    <rect x="244" y="236" width="12" height="18" rx="2"/>
+    <rect x="268" y="236" width="12" height="18" rx="2"/>
+    <rect x="292" y="236" width="12" height="18" rx="2"/>
+    <rect x="316" y="236" width="12" height="18" rx="2"/>
+    <rect x="340" y="236" width="12" height="18" rx="2"/>
+  </g>
+</svg>
