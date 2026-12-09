@@ -1,3 +1,6 @@
+// The backend finds the capture card, selects its format and measures the signal.
+// The window (Main.qml) reads its properties as "backend".
+
 #pragma once
 
 #include <QCameraDevice>
@@ -13,22 +16,23 @@
 
 class QMediaDevices;
 
-// What the app needs to know about one of a device's formats, so choosing one
-// can be tested without a device.
+// One video format of a device.
+// This copy of the data lets the tests check the format selection without a device.
 struct FormatInfo {
     QVideoFrameFormat::PixelFormat pixelFormat = QVideoFrameFormat::Format_Invalid;
     QSize resolution;
     float maxFps = 0;
 };
 
-// Frame arrival times over the last second: the measured frame rate, the
-// average gap between frames, and how much the gaps vary.
+// Keeps the arrival times of the frames from the last second.
+// From these times it calculates the frame rate, the mean interval and the jitter.
 class FrameClock {
 public:
     void add(qint64 ms);
     void reset();
     double fps() const;
     double intervalMs() const;
+    // The standard deviation of the intervals, in milliseconds.
     double jitterMs() const;
 
 private:
@@ -37,6 +41,7 @@ private:
 
 class Backend : public QObject {
     Q_OBJECT
+    // These properties change when a card is connected or disconnected.
     Q_PROPERTY(bool deviceAvailable READ deviceAvailable NOTIFY deviceChanged)
     Q_PROPERTY(QCameraDevice cameraDevice READ cameraDevice NOTIFY deviceChanged)
     Q_PROPERTY(QCameraFormat cameraFormat READ cameraFormat NOTIFY deviceChanged)
@@ -49,6 +54,7 @@ class Backend : public QObject {
     Q_PROPERTY(int usbSpeed READ usbSpeed NOTIFY deviceChanged)
     Q_PROPERTY(QString audioDevice READ audioDevice NOTIFY deviceChanged)
 
+    // These properties are the live signal statistics. They update two times each second.
     Q_PROPERTY(bool receiving READ receiving NOTIFY statsChanged)
     Q_PROPERTY(QSize frameSize READ frameSize NOTIFY statsChanged)
     Q_PROPERTY(double fps READ fps NOTIFY statsChanged)
@@ -60,20 +66,24 @@ class Backend : public QObject {
     Q_PROPERTY(bool fullRange READ fullRange NOTIFY statsChanged)
 
 public:
-    // Tests pass watchDevices = false, so they never see the machine's own
-    // cameras and capture cards.
+    // If watchDevices is false, the backend does not look for devices.
+    // The tests use this, so that the cameras of the computer do not change the results.
     explicit Backend(QObject *parent = nullptr, bool watchDevices = true);
 
     bool deviceAvailable() const { return !m_device.isNull(); }
     QCameraDevice cameraDevice() const { return m_device; }
     QCameraFormat cameraFormat() const { return m_format; }
     QString deviceName() const { return m_device.description(); }
+    // The V4L2 device node, for example /dev/video2.
     QString devicePath() const { return QString::fromUtf8(m_device.id()); }
     QString captureFormat() const;
     QSize captureSize() const { return m_format.resolution(); }
     double captureFps() const { return m_format.maxFrameRate(); }
+    // The USB vendor and product id, for example 3188:1000.
     QString usbId() const { return m_usb.value("id").toString(); }
+    // The USB link speed in Mbit/s, for example 480 or 5000.
     int usbSpeed() const { return m_usb.value("speed").toInt(); }
+    // The name of the audio input of the card. It is empty if there is no audio input.
     QString audioDevice() const { return m_audioDevice; }
 
     bool receiving() const { return m_receiving; }
@@ -86,21 +96,23 @@ public:
     QString colorSpace() const { return m_colorSpace; }
     bool fullRange() const { return m_fullRange; }
 
-    // The sink the window's VideoOutput draws from; every frame it shows is
-    // counted here.
+    // The window calls this with the sink of its VideoOutput.
+    // The backend counts each frame that goes to the sink.
     Q_INVOKABLE void watch(QVideoSink *sink);
 
-    // Which of these camera names is an HDMI capture card, or -1.
+    // Returns the index of the first name that is a capture card, or -1.
     static int pickDevice(const QStringList &descriptions);
-    // The format to capture in: the most pixels, then MJPEG, then the most
-    // frames. Cheap cards list raw formats they can't actually deliver at
-    // full size (they arrive as garbage), while MJPEG always works.
+    // Returns the index of the best format, or -1. The order of preference is:
+    // 1. The largest resolution.
+    // 2. MJPEG. Some cards list raw formats at full size, but send corrupted frames in them.
+    // 3. The highest frame rate.
     static int pickFormat(const QList<FormatInfo> &formats);
-    // The USB vendor:product and link speed in Mbit/s of a /dev/videoN,
-    // read from sysfs.
+    // Reads the USB id and link speed of a V4L2 device node from sysfs.
+    // Returns an empty map if the device is not a USB device.
     static QVariantMap usbInfo(const QString &devicePath, const QString &sysfs = "/sys/class/video4linux");
 
-    // Called with each frame's arrival time; public so tests can feed it.
+    // Records one frame and its arrival time in milliseconds.
+    // It is public so that the tests can send frames.
     void frameArrived(const QVideoFrame &frame, qint64 ms);
 
 signals:
@@ -108,7 +120,9 @@ signals:
     void statsChanged();
 
 private:
+    // Finds the capture card again. Qt calls it when a device is connected or disconnected.
     void refresh();
+    // Clears the live statistics when no frame arrives for one second.
     void signalLost();
 
     QMediaDevices *m_devices = nullptr;
@@ -126,6 +140,6 @@ private:
     QString m_decodedFormat;
     QString m_colorSpace;
     bool m_fullRange = false;
-    // Fires when frames stop arriving: the source went away or was unplugged.
+    // Each frame starts this timer again. If it expires, the frames stopped.
     QTimer m_silence;
 };

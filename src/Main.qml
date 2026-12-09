@@ -4,6 +4,11 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtMultimedia
 
+// The main window: the picture on the left and the "Stats for nerds" sidebar on the right.
+// It reads the capture card and the statistics from "backend" (src/backend.h).
+// All keyboard shortcuts are Shortcut items in this file.
+// Super+Esc is not here: Hyprland catches it first (see README.md).
+
 ApplicationWindow {
     id: win
     width: 1024
@@ -11,7 +16,7 @@ ApplicationWindow {
     minimumWidth: 480
     minimumHeight: 300
     visible: true
-    title: "HDMI"
+    title: "HDMI Capture"
     color: theme.background
 
     Material.theme: theme.light ? Material.Light : Material.Dark
@@ -22,11 +27,11 @@ ApplicationWindow {
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool fullScreen: visibility === Window.FullScreen
     property bool statsOpen: false
-    // Full screen is for the picture: the stats close on the way in and come
-    // back on the way out, however full screen was left (a key, the button,
-    // or Hyprland's own Super+Esc).
+    // Full screen shows only the picture. Entering full screen closes the sidebar.
+    // Leaving full screen opens it again if it was open before.
+    // This works for each way to leave: a key, the button, or Super+Esc from Hyprland.
     property bool statsBeforeFullScreen: false
-    // What the camera reported going wrong, and where the picture is drawn.
+    // The last camera error, and the area where the picture is drawn.
     property string cameraError: ""
     property rect shownRect: Qt.rect(0, 0, 0, 0)
 
@@ -41,11 +46,14 @@ ApplicationWindow {
     }
     onFullScreenChanged: if (!fullScreen) statsOpen = statsBeforeFullScreen
 
+    // Formats a size as "1920 × 1080".
     function size(s) { return s.width > 0 ? s.width + " × " + s.height : "—" }
-    // Reads the language so the numbers re-render when it changes.
+    // Formats a number for the current language.
+    // It reads translator.language, so the numbers update when the language changes.
     function number(value, decimals) {
         return Number(value).toLocaleString(Qt.locale(translator.language), 'f', decimals)
     }
+    // Formats a USB speed, for example "5 Gbit/s".
     function speed(mbits) {
         if (mbits <= 0)
             return ""
@@ -58,8 +66,8 @@ ApplicationWindow {
     Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; onActivated: Qt.quit() }
 
-    // Right-to-left languages mirror the window; the Translator sets the
-    // application's layout direction.
+    // For right-to-left languages the window is mirrored.
+    // The Translator sets the layout direction of the application.
     Item {
         anchors.fill: parent
         LayoutMirroring.enabled: win.rightToLeft
@@ -69,14 +77,15 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // The picture, scaled to fit whatever size the window is.
+            // The picture. It keeps its aspect ratio and scales to fit the window.
             Rectangle {
                 id: screen
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: "black"
 
-                // Qt Multimedia starts only once there is a card to show.
+                // Qt Multimedia starts only when a card is connected.
+                // This keeps the start of the app fast.
                 Loader {
                     id: capture
                     anchors.fill: parent
@@ -132,8 +141,9 @@ ApplicationWindow {
                     }
                 }
 
-                // Moving the mouse brings the controls back; they and the
-                // pointer fade away when it rests.
+                // When the mouse moves, the controls show.
+                // When the mouse stops, the controls and the pointer hide after 2.5 seconds.
+                // A double-click toggles full screen.
                 MouseArea {
                     id: pointer
                     anchors.fill: parent
@@ -148,8 +158,9 @@ ApplicationWindow {
                     id: controls
                     anchors.fill: parent
                     property bool awake: true
-                    // In a window they stay while the pointer is over it; full screen,
-                    // only while it moves.
+                    // In a window, the controls show while the pointer is on the window.
+                    // In full screen, they show only while the pointer moves.
+                    // They always show when there is no picture.
                     readonly property bool shown: awake || !backend.receiving || (!win.fullScreen && pointer.containsMouse)
                     function wake() { awake = true; rest.restart() }
                     Timer { id: rest; interval: 2500; running: true; onTriggered: controls.awake = false }
@@ -169,8 +180,8 @@ ApplicationWindow {
                         onHoveredChanged: controls.wake()
                         onClicked: win.toggleFullScreen()
                         Material.roundedScale: theme.radius
-                        // It sits on the picture, whatever the theme, so it
-                        // carries its own dark backing.
+                        // The button is on the picture, not on a theme color.
+                        // Thus it has its own dark background and white text.
                         background: Rectangle {
                             implicitHeight: 40
                             radius: Math.min(8, theme.radius)
@@ -200,7 +211,8 @@ ApplicationWindow {
                 color: theme.colors.selection
             }
 
-            // Stats for nerds: a narrow rail when closed, the stats when open.
+            // The "Stats for nerds" sidebar.
+            // When closed, it is a narrow strip with an open button. When open, it shows the statistics.
             Rectangle {
                 id: sidebar
                 objectName: "sidebar"
@@ -264,6 +276,7 @@ ApplicationWindow {
 
                             Repeater {
                                 objectName: "stats"
+                                // Each row is a name and a value. "—" means that there is no value now.
                                 model: {
                                     const shown = win.shownRect
                                     const scale = Screen.devicePixelRatio
@@ -318,6 +331,7 @@ ApplicationWindow {
         }
     }
 
+    // The list of shortcuts. The "?" key opens it.
     Popup {
         id: help
         objectName: "help"
@@ -333,8 +347,8 @@ ApplicationWindow {
 
         ColumnLayout {
             spacing: 8
-            // A popup is not an Item and doesn't inherit the window's
-            // mirroring, so its content opts in.
+            // A Popup is not an Item. It does not get the mirroring of the window,
+            // so its content sets the mirroring again.
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 

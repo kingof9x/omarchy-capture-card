@@ -1,6 +1,8 @@
 import QtQuick
 
-// Four corner brackets: pointing out to go full screen, in to leave it.
+// The icon of the full screen button: four corner brackets.
+// When inward is false, the brackets point out (enter full screen).
+// When inward is true, the brackets point in (leave full screen).
 Canvas {
     id: icon
     property bool inward: false
@@ -13,8 +15,9 @@ Canvas {
         ctx.strokeStyle = color
         ctx.lineWidth = 2
         ctx.lineCap = "square"
+        // a is the length of each arm. m keeps the line inside the canvas.
         const w = width, h = height, a = Math.round(width * 0.3), m = 1
-        // Each corner: its point, and which way its arms run.
+        // Each corner: its x and y, and the direction of its arms (1 or -1).
         const corners = [[m, m, 1, 1], [w - m, m, -1, 1], [m, h - m, 1, -1], [w - m, h - m, -1, -1]]
         for (const c of corners) {
             const x = inward ? c[0] + c[2] * a : c[0]

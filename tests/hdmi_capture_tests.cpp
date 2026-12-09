@@ -164,7 +164,7 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
 
 } // namespace
 
-class HDMITests : public QObject {
+class HDMICaptureTests : public QObject {
     Q_OBJECT
 
 private slots:
@@ -534,5 +534,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(HDMITests)
-#include "hdmi_tests.moc"
+QTEST_MAIN(HDMICaptureTests)
+#include "hdmi_capture_tests.moc"

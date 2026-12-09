@@ -1,3 +1,5 @@
+// See backend.h for what each part does.
+
 #include "backend.h"
 
 #include <QAudioDevice>
@@ -11,11 +13,13 @@
 
 namespace {
 
+// Returns the first line of a file, or an empty string.
 QString readLine(const QString &path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readLine()).trimmed() : QString();
 }
 
+// Returns the short name of a color space, or an empty string.
 QString colorSpaceName(QVideoFrameFormat::ColorSpace space) {
     switch (space) {
     case QVideoFrameFormat::ColorSpace_BT601: return "BT.601";
@@ -29,6 +33,7 @@ QString colorSpaceName(QVideoFrameFormat::ColorSpace space) {
 } // namespace
 
 void FrameClock::add(qint64 ms) {
+    // Keep at least two times, so that a slow source still has an interval.
     m_times << ms;
     while (m_times.size() > 2 && m_times.constLast() - m_times.constFirst() > 1000)
         m_times.removeFirst();
@@ -65,7 +70,8 @@ Backend::Backend(QObject *parent, bool watchDevices) : QObject(parent) {
     connect(&m_silence, &QTimer::timeout, this, &Backend::signalLost);
 
     if (watchDevices) {
-        // Plugging the card in or out is announced; nothing is polled.
+        // Qt sends a signal when a device is connected or disconnected.
+        // Thus the backend does not need to poll.
         m_devices = new QMediaDevices(this);
         connect(m_devices, &QMediaDevices::videoInputsChanged, this, &Backend::refresh);
         connect(m_devices, &QMediaDevices::audioInputsChanged, this, &Backend::refresh);
@@ -74,6 +80,8 @@ Backend::Backend(QObject *parent, bool watchDevices) : QObject(parent) {
 }
 
 int Backend::pickDevice(const QStringList &descriptions) {
+    // Capture cards have no standard name. These words are in the names of most cards.
+    // To support a new card, add a word from its name here.
     static const QStringList hints{"hdmi", "capture", "cam link", "elgato", "uvc grabber"};
     for (int i = 0; i < descriptions.size(); ++i)
         for (const QString &hint : hints)
@@ -96,8 +104,8 @@ int Backend::pickFormat(const QList<FormatInfo> &formats) {
 }
 
 QVariantMap Backend::usbInfo(const QString &devicePath, const QString &sysfs) {
-    // /sys/class/video4linux/videoN/device is the USB interface; the USB
-    // device, with its ids and speed, is the folder above it.
+    // /sys/class/video4linux/videoN/device links to the USB interface.
+    // The parent folder of the interface is the USB device. It has the ids and the speed.
     const QString node = QFileInfo(devicePath).fileName();
     const QString interface = QFileInfo(sysfs + "/" + node + "/device").canonicalFilePath();
     if (interface.isEmpty())
@@ -118,7 +126,8 @@ void Backend::refresh() {
     const int index = pickDevice(names);
     const QCameraDevice device = index >= 0 ? inputs[index] : QCameraDevice();
 
-    // The card's microphone input has the same name; say whether it is there.
+    // Most cards also have an audio input with the same name as the video input.
+    // Find it. Ignore PulseAudio "monitor" sources, because they are outputs.
     QString audio;
     if (!device.isNull()) {
         for (const QAudioDevice &input : QMediaDevices::audioInputs())
@@ -175,8 +184,8 @@ void Backend::frameArrived(const QVideoFrame &frame, qint64 ms) {
     m_clock.add(ms);
     m_silence.start();
 
-    // Frames come 30 or 60 times a second; the window hears about them
-    // twice a second, which is as fast as anyone reads numbers.
+    // Frames arrive 30 or 60 times each second.
+    // Update the window only two times each second. A person cannot read numbers faster.
     const bool first = !m_receiving;
     if (!first && m_lastPublished >= 0 && ms - m_lastPublished < 500)
         return;

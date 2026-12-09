@@ -1,3 +1,5 @@
+// See icon.h for what each part does.
+
 #include "icon.h"
 
 #include <QDir>
@@ -11,24 +13,24 @@
 namespace Icon {
 
 QString themed(const QHash<QString, QColor> &colors) {
-    QFile file(":/hdmi.svg");
+    QFile file(":/hdmi-capture.svg");
     if (!file.open(QIODevice::ReadOnly))
         return QString();
     QString svg = QString::fromUtf8(file.readAll());
 
-    // The drawn color, and the theme colors that stand in for it, in order
-    // of preference.
+    // Each role: the drawn color, then the theme colors that can replace it.
+    // The first theme color that exists is used.
     static const QList<std::pair<QString, QStringList>> roles{
-        {"#c0caf5", {"foreground"}},                                    // the shell's light top
-        {"#7aa2f7", {"accent"}},                                        // the shell's lower half
-        {"#1a1b26", {"background"}},                                    // the opening
-        {"#3b4261", {"selection", "lighter_background"}},               // the contact tongue
-        {"#ffd27a", {"bright_yellow", "yellow"}},                       // the pins' highlight
-        {"#e0af68", {"yellow"}},                                        // the pins
-        {"#0e0f17", {"darker_background", "dark_background"}},          // the hard shadow
+        {"#c0caf5", {"foreground"}},                                    // the top of the metal shell
+        {"#7aa2f7", {"accent"}},                                        // the bottom of the metal shell
+        {"#1a1b26", {"background"}},                                    // the opening of the port
+        {"#3b4261", {"selection", "lighter_background"}},               // the plastic part that holds the pins
+        {"#ffd27a", {"bright_yellow", "yellow"}},                       // the top of the pins
+        {"#e0af68", {"yellow"}},                                        // the bottom of the pins
+        {"#0e0f17", {"darker_background", "dark_background"}},          // the shadow
     };
-    // Swap through placeholders, so a theme color that happens to equal
-    // another drawn color isn't swapped twice.
+    // Replace in two steps: first each drawn color with a placeholder, then each placeholder with the theme color.
+    // If a theme color is the same as a different drawn color, one step would replace it two times.
     for (int i = 0; i < roles.size(); ++i)
         svg.replace(roles[i].first, QString("@%1@").arg(i), Qt::CaseInsensitive);
     for (int i = 0; i < roles.size(); ++i) {
@@ -45,7 +47,7 @@ QString themed(const QHash<QString, QColor> &colors) {
 
 QString installPath() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
-           + "/icons/hicolor/scalable/apps/hdmi.svg";
+           + "/icons/hicolor/scalable/apps/hdmi-capture.svg";
 }
 
 bool install(const QHash<QString, QColor> &colors, const QString &path) {
@@ -64,7 +66,7 @@ bool install(const QHash<QString, QColor> &colors, const QString &path) {
 }
 
 QHash<QString, QColor> currentColors() {
-    // The same file the window's Theme follows.
+    // This is the same file that the Theme class of the window reads.
     return Theme::readThemeColors(QDir::homePath() + "/.local/state/omarchy/current/theme/colors.toml").colors;
 }
 
