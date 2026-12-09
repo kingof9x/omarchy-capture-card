@@ -128,19 +128,19 @@ void Backend::refresh() {
 
     // Most cards also have an audio input with the same name as the video input.
     // Find it. Ignore PulseAudio "monitor" sources, because they are outputs.
-    QString audio;
+    QAudioDevice audio;
     if (!device.isNull()) {
         for (const QAudioDevice &input : QMediaDevices::audioInputs())
             if (input.description().contains(device.description(), Qt::CaseInsensitive)
                 || (pickDevice({input.description()}) >= 0 && !input.description().contains("monitor", Qt::CaseInsensitive)))
-                audio = input.description();
+                audio = input;
     }
 
-    if (device == m_device && audio == m_audioDevice)
+    if (device == m_device && audio == m_audioInput)
         return;
 
     m_device = device;
-    m_audioDevice = audio;
+    m_audioInput = audio;
     m_format = QCameraFormat();
     m_usb.clear();
     if (!device.isNull()) {

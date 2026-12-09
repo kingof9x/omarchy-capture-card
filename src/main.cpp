@@ -11,12 +11,15 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTimer>
 #include <QUrl>
 #include <cstdio>
 
 #include "backend.h"
 #include "icon.h"
+#include "portalfilepicker.h"
+#include "recording.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -33,6 +36,13 @@ int main(int argc, char *argv[]) {
         printf("%s\n", qPrintable(Icon::installPath()));
         return 0;
     }
+
+    // Record with software encoders (for example libx264) by default.
+    // With hardware encoding, Qt tries VAAPI first. On some computers VAAPI cannot take the
+    // decoded MJPEG frames, and then Qt writes an empty file and does not try software.
+    // To use hardware encoding, set QT_FFMPEG_ENCODING_HW_DEVICE_TYPES, for example to "vaapi".
+    if (!qEnvironmentVariableIsSet("QT_FFMPEG_ENCODING_HW_DEVICE_TYPES"))
+        qputenv("QT_FFMPEG_ENCODING_HW_DEVICE_TYPES", ",");
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("hdmi-capture");
@@ -53,6 +63,10 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    // The recording settings are kept in ~/.config/hdmi-capture/hdmi-capture.conf.
+    QSettings settings("hdmi-capture", "hdmi-capture");
+    PortalFilePicker picker;
+    Recording recording(&settings, &picker);
 
     // While the app runs, the window icon and the installed icon follow the theme.
     // Do not do this for `omarchy agent look`. It can draw the app in a different theme,
@@ -69,6 +83,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("recording", &recording);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

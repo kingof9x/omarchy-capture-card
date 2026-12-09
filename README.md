@@ -5,6 +5,7 @@ HDMI Capture shows the picture from a USB HDMI capture card in a window. It is m
 - The window floats. You can change its size, and the picture scales to fit.
 - A button makes the picture full screen. Esc or Super+Esc leaves full screen.
 - The **Stats for nerds** sidebar shows data about the incoming signal. You can open and close it.
+- The sidebar can record the input to a file. You select the file format, the video encoding and the folder.
 - The app finds the card when you connect it. It shows a message when there is no card or no picture.
 - The window and the icon use the colors of the current Omarchy theme. The text uses the Omarchy language.
 
@@ -44,8 +45,30 @@ Two settings need files in your Omarchy configuration. Copies are in `extras/`.
 | F, Space, double-click | Full screen on or off |
 | Esc, Super+Esc | Leave full screen |
 | S | Show or hide Stats for nerds |
+| R | Start or stop a recording |
 | ? | Show the shortcuts |
 | Q | Quit |
+
+## Recording
+
+The **Record** section is at the top of the Stats for nerds sidebar.
+
+| Setting | Meaning |
+|---|---|
+| File format | Matroska (default), MPEG-4, QuickTime, WebM, AVI or Ogg. The list shows only the formats that this Qt can write. |
+| Video encoding | The codecs that the file format can hold, for example H.264, H.265, VP9 or AV1. |
+| Record audio | Records the audio input of the card. The audio codec follows the file format: AAC, or Opus for WebM and Ogg. |
+| Save to | The folder. The default is `~/Videos`. **Choose…** opens the desktop folder chooser. |
+
+- Files are named `HDMI Capture <date> <time>.<extension>`. The app never writes over a file.
+- Matroska is the default because a Matroska file stays readable if the app stops during a recording.
+- A red **REC** mark and the time show on the picture during a recording, also in full screen.
+- If you quit during a recording, the app completes the file first.
+- If a recording fails before it has content, the app deletes the empty file and shows the error.
+- The app records at the size and frame rate of the input. The quality is "High".
+- The settings are kept in `~/.config/hdmi-capture/hdmi-capture.conf`.
+
+**Encoding.** The app uses software encoders (for example libx264) by default. With hardware encoding, Qt tries VAAPI first. On some computers VAAPI cannot take the decoded MJPEG frames, and Qt then writes an empty file. To try hardware encoding, start the app with `QT_FFMPEG_ENCODING_HW_DEVICE_TYPES=vaapi hdmi-capture`.
 
 ## Stats for nerds
 
@@ -62,7 +85,7 @@ Two settings need files in your Omarchy configuration. Copies are in `extras/`.
 | Decoded as | The pixel format after decoding |
 | Color | Color space and range (limited or full) |
 | Shown at | The size of the picture on the screen, in physical pixels, and its scale |
-| Audio input | The audio input of the card, if there is one. The app does not play audio. |
+| Audio input | The audio input of the card, if there is one. The app records it, but does not play it. |
 
 ## Capture cards
 
@@ -80,12 +103,14 @@ Tested with: MACROSILICON `3188:1000` "HDMI Capture", MJPEG 1920×1080 at 60 fps
 |---|---|
 | `src/main.cpp` | Starts the app, or runs the `icon` command |
 | `src/backend.{h,cpp}` | Finds the card, selects the format, measures the signal |
+| `src/recording.{h,cpp}` | The recording settings: formats, codecs, folder and file names |
+| `src/portalfilepicker.{h,cpp}`, `src/filepicker.h` | The folder chooser, through the XDG desktop portal (adapted from Omacut) |
 | `src/icon.{h,cpp}` | Writes the icon in the theme colors |
 | `src/Main.qml` | The window, the sidebar and the shortcuts |
 | `src/FullScreenIcon.qml` | The icon on the full-screen button |
 | `src/theme.*`, `src/translator.*` | Shared Omarchy app files: theme colors and language |
 | `src/i18n/*.json` | Translations. `en.json` lists all text |
-| `tests/hdmi_capture_tests.cpp` | Tests for the backend, the icon, the catalogs and the window |
+| `tests/hdmi_capture_tests.cpp` | Tests for the backend, the recording settings, the icon, the catalogs and the window |
 
 ## Sharing
 

@@ -31,6 +31,14 @@ ApplicationWindow {
     // Leaving full screen opens it again if it was open before.
     // This works for each way to leave: a key, the button, or Super+Esc from Hyprland.
     property bool statsBeforeFullScreen: false
+    // The MediaRecorder in the capture session. It is null when there is no card.
+    property var recorder: null
+    readonly property bool isRecording: recorder !== null && recorder.recorderState === MediaRecorder.RecordingState
+    // The last saved recording, and the last recording error.
+    property string savedFile: ""
+    property string recordError: ""
+    // Set when the user quits during a recording. The app quits when the file is complete.
+    property bool quitAfterRecording: false
     // The last camera error, and the area where the picture is drawn.
     property string cameraError: ""
     property rect shownRect: Qt.rect(0, 0, 0, 0)
@@ -45,6 +53,49 @@ ApplicationWindow {
         }
     }
     onFullScreenChanged: if (!fullScreen) statsOpen = statsBeforeFullScreen
+
+    // Starts or stops a recording. A recording starts only when frames arrive.
+    function toggleRecording() {
+        if (isRecording) {
+            recorder.stop()
+            return
+        }
+        if (recorder === null || !backend.receiving)
+            return
+        const file = recording.nextFile()
+        if (file.toString() === "") {
+            recordError = qsTr("The folder %1 cannot be made.").arg(recording.folderDisplay)
+            return
+        }
+        recordError = ""
+        savedFile = ""
+        recorder.outputLocation = file
+        recorder.record()
+    }
+
+    // Quits. During a recording, it stops the recording first, so that the file is complete.
+    function quit() {
+        if (isRecording) {
+            quitAfterRecording = true
+            recorder.stop()
+        } else {
+            Qt.quit()
+        }
+    }
+    onClosing: (close) => {
+        if (isRecording) {
+            close.accepted = false
+            quit()
+        }
+    }
+
+    // Formats a duration in milliseconds as "1:02:03" or "2:03".
+    function duration(ms) {
+        const total = Math.floor(ms / 1000)
+        const h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, s = total % 60
+        const pad = n => (n < 10 ? "0" : "") + n
+        return h > 0 ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s)
+    }
 
     // Formats a size as "1920 × 1080".
     function size(s) { return s.width > 0 ? s.width + " × " + s.height : "—" }
@@ -64,7 +115,8 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: win.fullScreen; onActivated: win.showNormal() }
     Shortcut { sequence: "S"; onActivated: win.statsOpen = !win.statsOpen }
     Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; onActivated: Qt.quit() }
+    Shortcut { sequence: "R"; onActivated: win.toggleRecording() }
+    Shortcut { sequence: "Q"; onActivated: win.quit() }
 
     // For right-to-left languages the window is mirrored.
     // The Translator sets the layout direction of the application.
@@ -91,7 +143,11 @@ ApplicationWindow {
                     anchors.fill: parent
                     active: backend.deviceAvailable
                     sourceComponent: Item {
-                        Component.onCompleted: win.cameraError = ""
+                        Component.onCompleted: {
+                            win.cameraError = ""
+                            win.recorder = recorder
+                        }
+                        Component.onDestruction: win.recorder = null
 
                         CaptureSession {
                             camera: Camera {
@@ -101,6 +157,34 @@ ApplicationWindow {
                                 onErrorOccurred: (error, errorString) => win.cameraError = errorString
                             }
                             videoOutput: video
+                            // The audio input of the card goes only to the recording. The app does not play it.
+                            audioInput: recording.recordAudio && backend.audioDevice !== "" ? cardAudio : null
+                            recorder: MediaRecorder {
+                                id: recorder
+                                quality: MediaRecorder.HighQuality
+                                mediaFormat {
+                                    fileFormat: recording.fileFormat
+                                    videoCodec: recording.videoCodec
+                                    audioCodec: recording.audioCodec
+                                }
+                                onRecorderStateChanged: {
+                                    // The state changes to stopped when the file is complete.
+                                    if (recorderState !== MediaRecorder.StoppedState)
+                                        return
+                                    if (actualLocation.toString() !== "" && win.recordError === "")
+                                        win.savedFile = decodeURIComponent(actualLocation.toString().split("/").pop())
+                                    if (win.quitAfterRecording)
+                                        Qt.quit()
+                                }
+                                onErrorOccurred: (error, errorString) => {
+                                    win.recordError = qsTr("The recording failed: %1").arg(errorString)
+                                    recording.discardEmpty(outputLocation)
+                                }
+                            }
+                        }
+                        AudioInput {
+                            id: cardAudio
+                            device: backend.audioInput
                         }
                         VideoOutput {
                             id: video
@@ -137,7 +221,36 @@ ApplicationWindow {
                         color: "#bbbbbb"
                         text: !backend.deviceAvailable ? qsTr("Plug a USB HDMI capture card into this computer, and a source into the card.")
                             : win.cameraError !== "" ? win.cameraError
-                            : qsTr("%1 is connected, but no frames are arriving.").arg(backend.deviceName)
+                            : qsTr("%1 is connected, but no frames are arriving. Is another program using it?").arg(backend.deviceName)
+                    }
+                }
+
+                // A red "REC" mark and the time, while a recording runs. It also shows in full screen.
+                Rectangle {
+                    objectName: "recordingMark"
+                    visible: win.isRecording
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: 16
+                    width: markRow.implicitWidth + 20
+                    height: 32
+                    radius: Math.min(8, theme.radius)
+                    color: "#99000000"
+                    RowLayout {
+                        id: markRow
+                        anchors.centerIn: parent
+                        spacing: 8
+                        Rectangle {
+                            Layout.preferredWidth: 12
+                            Layout.preferredHeight: 12
+                            radius: 6
+                            color: "#ff3b30"
+                        }
+                        Label {
+                            text: "REC " + win.duration(win.recorder ? win.recorder.duration : 0)
+                            color: "white"
+                            font.bold: true
+                        }
                     }
                 }
 
@@ -274,6 +387,138 @@ ApplicationWindow {
                             width: parent.width
                             spacing: 10
 
+                            // The Record section: the settings and the start and stop button.
+                            // The settings cannot change during a recording.
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Label {
+                                    text: qsTr("Record")
+                                    font.bold: true
+                                    font.pixelSize: 14
+                                }
+
+                                Label {
+                                    text: qsTr("File format")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                                ComboBox {
+                                    objectName: "fileFormatBox"
+                                    Layout.fillWidth: true
+                                    model: recording.fileFormats
+                                    textRole: "name"
+                                    valueRole: "value"
+                                    enabled: !win.isRecording
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: theme.radius
+                                    currentIndex: recording.fileFormats.findIndex(f => f.value === recording.fileFormat)
+                                    onActivated: recording.fileFormat = currentValue
+                                }
+
+                                Label {
+                                    text: qsTr("Video encoding")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                                ComboBox {
+                                    objectName: "videoCodecBox"
+                                    Layout.fillWidth: true
+                                    model: recording.videoCodecs
+                                    textRole: "name"
+                                    valueRole: "value"
+                                    enabled: !win.isRecording
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: theme.radius
+                                    currentIndex: recording.videoCodecs.findIndex(c => c.value === recording.videoCodec)
+                                    onActivated: recording.videoCodec = currentValue
+                                }
+
+                                CheckBox {
+                                    Layout.fillWidth: true
+                                    // The audio codec follows the file format, for example AAC for Matroska.
+                                    text: recording.audioCodecName !== "" ? qsTr("Record audio (%1)").arg(recording.audioCodecName)
+                                                                          : qsTr("Record audio")
+                                    checked: recording.recordAudio && backend.audioDevice !== ""
+                                    enabled: !win.isRecording && backend.audioDevice !== "" && recording.audioCodecName !== ""
+                                    focusPolicy: Qt.NoFocus
+                                    onToggled: recording.recordAudio = checked
+                                }
+
+                                Label {
+                                    text: qsTr("Save to")
+                                    opacity: 0.6
+                                    font.pixelSize: 12
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Label {
+                                        objectName: "folderLabel"
+                                        Layout.fillWidth: true
+                                        text: recording.folderDisplay
+                                        elide: Text.ElideMiddle
+                                    }
+                                    Button {
+                                        text: qsTr("Choose…")
+                                        flat: true
+                                        enabled: !win.isRecording
+                                        focusPolicy: Qt.NoFocus
+                                        Material.roundedScale: theme.radius
+                                        onClicked: recording.chooseFolder()
+                                    }
+                                }
+
+                                Button {
+                                    id: recordButton
+                                    objectName: "recordButton"
+                                    Layout.fillWidth: true
+                                    text: win.isRecording ? qsTr("Stop recording") : qsTr("Start recording")
+                                    enabled: win.isRecording || (win.recorder !== null && backend.receiving)
+                                    focusPolicy: Qt.NoFocus
+                                    Material.roundedScale: theme.radius
+                                    onClicked: win.toggleRecording()
+                                    contentItem: RowLayout {
+                                        spacing: 8
+                                        Item { Layout.fillWidth: true }
+                                        // A red dot to start, a square to stop.
+                                        Rectangle {
+                                            Layout.preferredWidth: 12
+                                            Layout.preferredHeight: 12
+                                            radius: win.isRecording ? 2 : 6
+                                            color: recordButton.enabled ? "#ff3b30" : "#888888"
+                                        }
+                                        Label {
+                                            text: recordButton.text
+                                            font: recordButton.font
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                    }
+                                }
+
+                                Label {
+                                    objectName: "recordStatus"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: 12
+                                    visible: text !== ""
+                                    color: win.recordError !== "" || recording.error !== "" ? theme.colors.red : theme.foreground
+                                    text: win.recordError !== "" ? win.recordError
+                                        : recording.error !== "" ? recording.error
+                                        : win.isRecording ? qsTr("Recording, %1").arg(win.duration(win.recorder.duration))
+                                        : win.savedFile !== "" ? qsTr("Saved %1").arg(win.savedFile)
+                                        : ""
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                Layout.topMargin: 6
+                                Layout.bottomMargin: 6
+                                color: theme.colors.selection
+                            }
+
                             Repeater {
                                 objectName: "stats"
                                 // Each row is a name and a value. "—" means that there is no value now.
@@ -357,6 +602,7 @@ ApplicationWindow {
                     { keys: "F / Space", action: qsTr("Full screen on or off") },
                     { keys: "Esc / Super+Esc", action: qsTr("Leave full screen") },
                     { keys: "S", action: qsTr("Show or hide the stats for nerds") },
+                    { keys: "R", action: qsTr("Start or stop a recording") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ]

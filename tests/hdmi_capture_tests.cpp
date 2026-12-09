@@ -10,15 +10,32 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "backend.h"
+#include "filepicker.h"
 #include "icon.h"
+#include "recording.h"
 #include "theme.h"
 #include "translator.h"
 
 namespace {
+
+// A folder chooser that answers at once, with the folder the test sets.
+class FakePicker : public FilePicker {
+public:
+    QString answer;
+    QString askedFrom;
+    void chooseFolder(const QString &currentFolder) override {
+        askedFrom = currentFolder;
+        if (answer.isEmpty())
+            emit failed("no portal");
+        else
+            emit folderSelected(QUrl::fromLocalFile(answer));
+    }
+};
 
 bool write(const QString &path, const QByteArray &contents) {
     QFile file(path);
@@ -202,6 +219,87 @@ private slots:
         QCOMPARE(QFileInfo(path).lastModified(), written);
         QVERIFY(Icon::install({{"accent", QColor("#00ff00")}}, path));
         QVERIFY(QFileInfo(path).lastModified() != written);
+    }
+
+    void listsTheFormatsQtCanWrite() {
+        const auto formats = Recording::videoFileFormats();
+        QVERIFY(formats.contains(QMediaFormat::Matroska));
+        QVERIFY(Recording::videoCodecsFor(QMediaFormat::Matroska).contains(QMediaFormat::VideoCodec::H264));
+        QVERIFY(Recording::audioCodecFor(QMediaFormat::Matroska) != QMediaFormat::AudioCodec::Unspecified);
+    }
+
+    void recordingKeepsItsSettings() {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.conf"), QSettings::IniFormat);
+        FakePicker picker;
+        {
+            Recording recording(&settings, &picker);
+            // The defaults: Matroska with H.264, with audio, in the Videos folder.
+            QCOMPARE(recording.fileFormat(), int(QMediaFormat::Matroska));
+            QCOMPARE(recording.videoCodec(), int(QMediaFormat::VideoCodec::H264));
+            QVERIFY(recording.recordAudio());
+            QVERIFY(!recording.audioCodecName().isEmpty());
+
+            recording.setFileFormat(QMediaFormat::MPEG4);
+            recording.setRecordAudio(false);
+            picker.answer = dir.filePath("clips");
+            recording.chooseFolder();
+            QCOMPARE(recording.folder(), dir.filePath("clips"));
+        }
+        Recording again(&settings, &picker);
+        QCOMPARE(again.fileFormat(), int(QMediaFormat::MPEG4));
+        QVERIFY(!again.recordAudio());
+        QCOMPARE(again.folder(), dir.filePath("clips"));
+    }
+
+    void recordingChangesACodecTheFormatCannotHold() {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.conf"), QSettings::IniFormat);
+        Recording recording(&settings, nullptr);
+        if (!Recording::videoFileFormats().contains(QMediaFormat::WebM))
+            QSKIP("This Qt cannot write WebM.");
+        // WebM cannot hold H.264, so the codec changes to one that WebM can hold.
+        recording.setFileFormat(QMediaFormat::WebM);
+        QVERIFY(recording.videoCodec() != int(QMediaFormat::VideoCodec::H264));
+        QVERIFY(Recording::videoCodecsFor(QMediaFormat::WebM).contains(QMediaFormat::VideoCodec(recording.videoCodec())));
+        // A codec that the format cannot hold is refused.
+        recording.setVideoCodec(int(QMediaFormat::VideoCodec::H264));
+        QVERIFY(recording.videoCodec() != int(QMediaFormat::VideoCodec::H264));
+    }
+
+    void recordingNamesNewFiles() {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.conf"), QSettings::IniFormat);
+        settings.setValue("recording/folder", dir.filePath("new/folder"));
+        Recording recording(&settings, nullptr);
+        const QUrl first = recording.nextFile();
+        QVERIFY(QDir(dir.filePath("new/folder")).exists());
+        QVERIFY(first.toLocalFile().endsWith(".mkv"));
+        QVERIFY(QFileInfo(first.toLocalFile()).fileName().startsWith("HDMI Capture "));
+        QVERIFY(write(first.toLocalFile(), "x"));
+        // A file that exists is never used again.
+        QVERIFY(recording.nextFile() != first);
+    }
+
+    void recordingDiscardsOnlyEmptyFiles() {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.conf"), QSettings::IniFormat);
+        Recording recording(&settings, nullptr);
+        QVERIFY(write(dir.filePath("empty.mkv"), QByteArray(700, 'x')));
+        QVERIFY(write(dir.filePath("partial.mkv"), QByteArray(100 * 1024, 'x')));
+        recording.discardEmpty(QUrl::fromLocalFile(dir.filePath("empty.mkv")));
+        recording.discardEmpty(QUrl::fromLocalFile(dir.filePath("partial.mkv")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("empty.mkv")));
+        QVERIFY(QFileInfo::exists(dir.filePath("partial.mkv")));
+    }
+
+    void recordingReportsAPickerError() {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.conf"), QSettings::IniFormat);
+        FakePicker picker;
+        Recording recording(&settings, &picker);
+        recording.chooseFolder();
+        QCOMPARE(recording.error(), QString("no portal"));
     }
 
     void picksTheCaptureCard() {
@@ -471,6 +569,8 @@ private slots:
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
         Backend backend(nullptr, false);
+        QSettings settings(dir.filePath("settings.conf"), QSettings::IniFormat);
+        Recording recording(&settings, nullptr);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -481,6 +581,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("recording", &recording);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -503,6 +604,20 @@ private slots:
         QTRY_VERIFY(statsTitle->isVisible());
         QCOMPARE(statsTitle->property("text").toString(), QString("Stats for nerds"));
         QTRY_COMPARE(item(window->contentItem(), "sidebar")->width(), 300.0);
+
+        // The Record section shows the settings. Without a picture, nothing can be recorded.
+        auto *recordButton = item(window->contentItem(), "recordButton");
+        QVERIFY(recordButton);
+        QVERIFY(!recordButton->isEnabled());
+        QCOMPARE(recordButton->property("text").toString(), QString("Start recording"));
+        QTest::keyClick(window, Qt::Key_R);
+        QVERIFY(!item(window->contentItem(), "recordingMark")->isVisible());
+        QCOMPARE(item(window->contentItem(), "fileFormatBox")->property("currentText").toString(), QString("Matroska"));
+        QCOMPARE(item(window->contentItem(), "videoCodecBox")->property("currentText").toString(), QString("H.264"));
+        recording.setFileFormat(QMediaFormat::WebM);
+        QCOMPARE(item(window->contentItem(), "fileFormatBox")->property("currentText").toString(), QString("WebM"));
+        QCOMPARE(item(window->contentItem(), "videoCodecBox")->property("currentText").toString(),
+                 QMediaFormat::videoCodecDescription(QMediaFormat::VideoCodec(recording.videoCodec())));
 
         // Full screen closes them, and leaving it brings them back.
         QTest::keyClick(window, Qt::Key_F);

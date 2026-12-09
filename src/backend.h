@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QAudioDevice>
 #include <QCameraDevice>
 #include <QCameraFormat>
 #include <QList>
@@ -53,6 +54,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString usbId READ usbId NOTIFY deviceChanged)
     Q_PROPERTY(int usbSpeed READ usbSpeed NOTIFY deviceChanged)
     Q_PROPERTY(QString audioDevice READ audioDevice NOTIFY deviceChanged)
+    // The audio input of the card, for the recorder. It is null if there is no audio input.
+    Q_PROPERTY(QAudioDevice audioInput READ audioInput NOTIFY deviceChanged)
 
     // These properties are the live signal statistics. They update two times each second.
     Q_PROPERTY(bool receiving READ receiving NOTIFY statsChanged)
@@ -84,7 +87,8 @@ public:
     // The USB link speed in Mbit/s, for example 480 or 5000.
     int usbSpeed() const { return m_usb.value("speed").toInt(); }
     // The name of the audio input of the card. It is empty if there is no audio input.
-    QString audioDevice() const { return m_audioDevice; }
+    QString audioDevice() const { return m_audioInput.description(); }
+    QAudioDevice audioInput() const { return m_audioInput; }
 
     bool receiving() const { return m_receiving; }
     QSize frameSize() const { return m_frameSize; }
@@ -129,7 +133,7 @@ private:
     QCameraDevice m_device;
     QCameraFormat m_format;
     QVariantMap m_usb;
-    QString m_audioDevice;
+    QAudioDevice m_audioInput;
 
     QPointer<QVideoSink> m_sink;
     FrameClock m_clock;
