@@ -61,7 +61,7 @@ The **Record** section is at the top of the Stats for nerds sidebar. Click **Sta
 
 | Setting | Choices |
 |---|---|
-| File format | Matroska (default), MPEG-4, QuickTime, WebM, AVI or Ogg |
+| File format | Matroska (default), MPEG-4, QuickTime, WebM, AVI, Ogg or Windows Media. Only the formats that your Qt can write are listed |
 | Video encoding | The codecs that the file format can hold, for example H.264, H.265, VP9 or AV1 |
 | Record audio | On or off. The audio codec follows the file format: AAC, or Opus for WebM and Ogg |
 | Save to | Any folder. The default is `~/Videos`. **Choose…** opens the desktop folder chooser |
